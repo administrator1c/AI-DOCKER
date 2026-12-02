@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: lunaris-audio-midi
+    runtime: docker
+    plan: 2c-8g
+    healthCheckPath: /
+    envVars:
+      - key: ACCESS_TOKEN
+        generateValue: true
+      - key: MAX_SECONDS
+        value: "420"
