@@ -20,7 +20,7 @@ jobs:
 
       - name: Extract source
         run: |
-          if [ ! -f Dockerfile ] && [ -f LUNARIS-Audio-to-MIDI-Studio.zip ]; then
+          if [ ! -f Dockerfile ] && [ -f LUNARIS-Docker-GitHub.zip ]; then
             unzip -o LUNARIS-Docker-GitHub.zip
           fi
           test -f Dockerfile
