@@ -1,0 +1,87 @@
+name: LUNARIS - Docker Build V1.5
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check source
+        run: |
+          test -f Dockerfile
+          test -f requirements-full.txt
+          test -f app.py
+          test -f engine.py
+          test -f static/index.html
+          df -h
+      - name: Image name
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - name: Login Docker Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build Docker
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: |
+          set -o pipefail
+          docker build --progress=plain --build-arg INSTALL_FULL=1 -t "$IMAGE:latest" . 2>&1 | tee "$RUNNER_TEMP/docker-build.log"
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-build-log
+          path: ${{ runner.temp }}/docker-build.log
+          if-no-files-found: ignore
+      - name: Test Web Server
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          NAME="lunaris-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          LOG="$RUNNER_TEMP/docker-runtime.log"
+          exec > >(tee -a "$LOG") 2>&1
+          cleanup() {
+            docker ps -a --filter "name=$NAME" || true
+            docker inspect --format '{{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}} oom={{.State.OOMKilled}}' "$NAME" || true
+            docker logs "$NAME" || true
+            docker rm -f "$NAME" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker run -d --name "$NAME" -e PORT=8000 -e ENABLE_FULL=1 -e ACCESS_TOKEN= "$IMAGE:latest" python -m uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1
+          for attempt in $(seq 1 60); do
+            if [ "$(docker inspect --format '{{.State.Running}}' "$NAME")" != true ]; then
+              echo "ERROR: container stopped during startup"
+              exit 1
+            fi
+            if docker exec "$NAME" python -c 'import json, urllib.request; d=json.load(urllib.request.urlopen("http://127.0.0.1:8000/api/config", timeout=3)); assert d["full"] is True, d; print(d); assert urllib.request.urlopen("http://127.0.0.1:8000/", timeout=3).status == 200'; then
+              echo "Web server and AI Full configuration OK"
+              exit 0
+            fi
+            echo "Startup check $attempt/60"
+            sleep 3
+          done
+          echo "ERROR: web server failed readiness check"
+          exit 1
+      - name: Upload runtime log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-runtime-log
+          path: ${{ runner.temp }}/docker-runtime.log
+          if-no-files-found: ignore
+      - name: Upload Docker Image
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: docker push "$IMAGE:latest"
