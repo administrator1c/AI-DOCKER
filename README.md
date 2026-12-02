@@ -1,3 +1,7 @@
+# V1.3 — Fix pkg_resources
+
+Log V1.2 installed setuptools 84.2.1, which does not provide pkg_resources. Pin setuptools 80.9.0 in Dockerfile and requirements.txt, and verify imports before the AI smoke test. Replace these two files on GitHub, commit, and run the existing workflow. All AI settings remain unchanged. Docker build has not been executed locally.
+
 # LUNARIS Audio to MIDI Studio
 
 Web tiếng Việt, audio sang MIDI đa track. AI Full: Demucs htdemucs_6s tách vocal, bass, piano, guitar, other và drums; Basic Pitch 0.4.0 nhận diện nốt có cao độ. Drums dùng heuristic phổ tần tại onset (kick/snare/hat), không phải classifier AI. Other không tách riêng lead/pluck/pad. Quick chỉ nhận diện cao độ toàn bài. Không đảm bảo đúng mọi nốt, tiếng nhạc cụ hoặc BPM. BPM là một giá trị toàn bài, không phải tempo map. Không giữ pitch bend trong bản MIDI xuất này. Quantize tùy chọn căn lưới theo mốc 0 giây, mặc định tắt. MIDI CC7/CC10, velocity và General MIDI program chỉ là thiết lập tham khảo, không tái tạo mixing audio gốc.
