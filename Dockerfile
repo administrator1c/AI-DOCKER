@@ -5,11 +5,11 @@ ARG INSTALL_FULL=1
 ENV ENABLE_FULL=${INSTALL_FULL}
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libsndfile1 libgomp1 build-essential git ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY requirements*.txt ./
-RUN python -m pip install --no-cache-dir --upgrade pip setuptools wheel
+RUN python -m pip install --no-cache-dir --upgrade pip "setuptools==80.9.0" wheel
 RUN python -m pip install --no-cache-dir -r requirements.txt
 RUN if [ "$INSTALL_FULL" = "1" ]; then python -m pip install --no-cache-dir --retries 5 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0+cpu'; fi
 RUN if [ "$INSTALL_FULL" = "1" ]; then python -m pip install --no-cache-dir -r requirements-full.txt; fi
-RUN python -m pip check
+RUN python -m pip check && python -c "import pkg_resources; import pretty_midi; print('MIDI dependencies OK')"
 COPY app.py engine.py ./
 COPY static ./static
 RUN python -c 'from basic_pitch.inference import Model; from basic_pitch import ICASSP_2022_MODEL_PATH; Model(ICASSP_2022_MODEL_PATH); import app; print("Basic Pitch and API OK")'
