@@ -1,66 +1,56 @@
 name: LUNARIS - Docker Build
-
 on:
   workflow_dispatch:
   push:
     branches: [main]
-
 permissions:
   contents: read
   packages: write
-
 jobs:
   docker:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Extract source
+      - name: Check source
         run: |
-          if [ ! -f Dockerfile ] && [ -f LUNARIS-Docker-GitHub.zip ]; then
-            unzip -o LUNARIS-Docker-GitHub.zip
-          fi
           test -f Dockerfile
-
+          test -f requirements-full.txt
+          test -f app.py
+          test -f engine.py
+          test -f static/index.html
+          df -h
       - name: Image name
         id: image
-        run: |
-          echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
       - name: Login Docker Registry
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Build Docker
         env:
           IMAGE: ${{ steps.image.outputs.name }}
         run: |
-          docker build \
-            --build-arg INSTALL_FULL=1 \
-            -t "$IMAGE:latest" .
-
+          set -o pipefail
+          docker build --progress=plain --build-arg INSTALL_FULL=1 -t "$IMAGE:latest" . 2>&1 | tee "$RUNNER_TEMP/docker-build.log"
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-build-log
+          path: ${{ runner.temp }}/docker-build.log
+          if-no-files-found: ignore
       - name: Test Web Server
         env:
           IMAGE: ${{ steps.image.outputs.name }}
         run: |
-          docker run -d --name lunaris \
-            -p 8000:8000 "$IMAGE:latest"
-
+          docker run -d --name lunaris -p 127.0.0.1:8000:8000 "$IMAGE:latest"
           trap 'docker logs lunaris; docker rm -f lunaris' EXIT
-
-          curl --fail --retry 30 \
-            --retry-delay 2 \
-            --retry-connrefused \
-            http://localhost:8000/api/config
-
+          curl --fail --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:8000/api/config | python -c 'import json,sys; data=json.load(sys.stdin); assert data["full"] is True, data; print(data)'
       - name: Upload Docker Image
         env:
           IMAGE: ${{ steps.image.outputs.name }}
-        run: |
-          docker push "$IMAGE:latest"
+        run: docker push "$IMAGE:latest"
